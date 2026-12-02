@@ -5,8 +5,7 @@
     android:id="@+id/termsRoot"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/ruang_ujian_background"
-    android:filterTouchesWhenObscured="true">
+    android:background="@color/ruang_ujian_background">
 
     <!-- Top App Bar -->
     <LinearLayout
@@ -530,7 +529,6 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:enabled="false"
-            android:filterTouchesWhenObscured="true"
             android:minHeight="54dp"
             android:text="@string/btn_continue_exam"
             android:textAllCaps="false"

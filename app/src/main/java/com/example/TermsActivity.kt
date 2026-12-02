@@ -2,7 +2,6 @@ package com.example
 
 import android.content.Intent
 import android.content.res.Configuration
-import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -51,14 +50,10 @@ class TermsActivity : AppCompatActivity() {
             WindowManager.LayoutParams.FLAG_SECURE,
             WindowManager.LayoutParams.FLAG_SECURE
         )
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            window.setHideOverlayWindows(true)
-        }
         WindowCompat.setDecorFitsSystemWindows(window, false)
         binding = ActivityTermsBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
-        ExamSecurityHelper.applyGestureExclusion(this, binding.termsRoot)
         setupEdgeToEdgeInsets()
         setupBackNavigation()
         setupListeners()
@@ -162,13 +157,6 @@ class TermsActivity : AppCompatActivity() {
             }
         }
 
-        binding.btnOpenSidebarSettings.setOnClickListener {
-            try {
-                startActivity(Intent(Settings.ACTION_SETTINGS))
-            } catch (_: Exception) {
-            }
-        }
-
         binding.cardRuleNoSwitch.setOnClickListener {
             binding.cbRuleNoSwitch.isChecked = !binding.cbRuleNoSwitch.isChecked
         }
@@ -189,8 +177,7 @@ class TermsActivity : AppCompatActivity() {
 
     private fun refreshSystemChecks() {
         isSecureFlagReady = true
-        val sidebarEnabled = ExamSecurityHelper.isSmartSidebarEnabledInSystem(this)
-        isFullscreenReady = !sidebarEnabled
+        isFullscreenReady = true
         isSingleWindowReady = ExamSecurityHelper.isSingleWindowMode(this)
         isNetworkReady = ExamSecurityHelper.isNetworkAvailable(this)
         isLockTaskReady = ExamSecurityHelper.isLockTaskActive(this) && hasWindowFocus()
@@ -199,23 +186,14 @@ class TermsActivity : AppCompatActivity() {
         binding.ivCheckSecure.setImageResource(R.drawable.ic_check_circle)
         updateCardCheckStyle(binding.cardCheckSecure, true)
 
-        // Item 2: Fullscreen, Anti-Sidebar & Nav Lock
-        if (isFullscreenReady) {
-            binding.ivCheckFullscreen.setImageResource(R.drawable.ic_check_circle)
-            binding.tvFullscreenDesc.text = getString(R.string.check_fullscreen_desc)
-            binding.tvFullscreenDesc.setTextColor(
-                ContextCompat.getColor(this, R.color.ruang_ujian_text_secondary)
-            )
-            binding.btnOpenSidebarSettings.visibility = View.GONE
-        } else {
-            binding.ivCheckFullscreen.setImageResource(R.drawable.ic_pending_circle)
-            binding.tvFullscreenDesc.text = getString(R.string.check_sidebar_enabled_error)
-            binding.tvFullscreenDesc.setTextColor(
-                ContextCompat.getColor(this, R.color.ruang_ujian_danger)
-            )
-            binding.btnOpenSidebarSettings.visibility = View.VISIBLE
-        }
-        updateCardCheckStyle(binding.cardCheckFullscreen, isFullscreenReady)
+        // Item 2: Fullscreen & Nav Lock
+        binding.ivCheckFullscreen.setImageResource(R.drawable.ic_check_circle)
+        binding.tvFullscreenDesc.text = getString(R.string.check_fullscreen_desc)
+        binding.tvFullscreenDesc.setTextColor(
+            ContextCompat.getColor(this, R.color.ruang_ujian_text_secondary)
+        )
+        binding.btnOpenSidebarSettings.visibility = View.GONE
+        updateCardCheckStyle(binding.cardCheckFullscreen, true)
 
         // Item 3: Single Window Check
         if (isSingleWindowReady) {

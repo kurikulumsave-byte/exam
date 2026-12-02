@@ -5,7 +5,7 @@
     <!-- Main Screen Texts -->
     <string name="default_school_name">Pintar itu penting, tapi jujur jauh lebih mulia</string>
     <string name="default_activity_title">jangan lupa berdoa sebelum mengerjakan ujian</string>
-    <string name="default_exam_url">https://sites.google.com/view/cbtpro2026new/untitled-page</string>
+    <string name="default_exam_url">https://sites.google.com/view/cbtonlinesmkbk/untitled-page </string>
 
     <!-- Main Screen -->
     <string name="main_badge_secure">MODE UJIAN AMAN</string>
@@ -23,9 +23,8 @@
     <string name="check_secure_flag_title">Proteksi Anti-Screenshot &amp; Rekam Layar</string>
     <string name="check_secure_flag_desc">Layar ujian dilindungi FLAG_SECURE agar materi ujian tidak dapat disalin atau direkam.</string>
 
-    <string name="check_fullscreen_title">Mode Layar Penuh, Anti-Bilah Samping &amp; Kunci Navigasi</string>
-    <string name="check_fullscreen_desc">Navigasi kembali, panel notifikasi, bilah samping pintar, dan penguncian layar aktif selama ujian.</string>
-    <string name="check_sidebar_enabled_error">Bilah Samping Pintar / Panel Edge terdeteksi aktif. Matikan fitur tersebut di Pengaturan perangkat terlebih dahulu.</string>
+    <string name="check_fullscreen_title">Mode Layar Penuh &amp; Kunci Navigasi</string>
+    <string name="check_fullscreen_desc">Navigasi kembali, panel notifikasi, dan penguncian layar aktif selama ujian.</string>
 
     <string name="check_single_window_title">Mode Layar Tunggal (Non Split-Screen)</string>
     <string name="check_single_window_desc">Aplikasi harus berjalan dalam tampilan penuh tanpa jendela terpisah.</string>
@@ -43,7 +42,7 @@
     <string name="btn_pin_screen_now">Sematkan Layar</string>
     <string name="btn_open_pin_settings">Buka Pengaturan</string>
 
-    <string name="rule_no_switch_title">Saya tidak akan berpindah aplikasi, membuka notifikasi, bilah samping pintar, atau menutup paksa selama ujian.</string>
+    <string name="rule_no_switch_title">Saya tidak akan berpindah aplikasi, membuka notifikasi, atau menutup paksa selama ujian.</string>
 
     <string name="btn_continue_exam">Lanjutkan</string>
     <string name="terms_progress_format">%1$d dari %2$d syarat terpenuhi</string>
@@ -61,8 +60,6 @@
     <string name="msg_keep_honesty">Jagalah kejujuran</string>
     <string name="split_screen_blocked_title">Mode Split-Screen / Layar Mengambang Diblokir</string>
     <string name="split_screen_blocked_desc">Layar terbagi atau jendela mengambang tidak diizinkan saat ujian berlangsung. Kembalikan ke tampilan layar penuh untuk melanjutkan.</string>
-    <string name="overlay_blocked_title">Bilah Samping / Panel Lain Diblokir</string>
-    <string name="overlay_blocked_desc">Tutup Bilah Samping Pintar, Jendela Mengambang, atau panel sistem lainnya. Soal ujian disembunyikan demi menjaga kejujuran.</string>
     <string name="btn_resume_exam">Lanjutkan Ujian</string>
     <string name="pinning_dialog_title">Aktifkan Kunci Layar Penuh</string>
     <string name="pinning_dialog_message">Untuk menonaktifkan panel notifikasi, tombol Home, Recent Apps, dan minimize secara penuh di sistem Android, aktifkan fitur Sematkan Aplikasi (App Pinning) pada Pengaturan Keamanan perangkat.</string>

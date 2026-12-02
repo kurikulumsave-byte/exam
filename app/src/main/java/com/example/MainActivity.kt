@@ -13,14 +13,12 @@ import androidx.core.view.WindowInsetsCompat
 import com.example.data.ExamConfigManager
 import com.example.databinding.ActivityMainBinding
 import com.example.databinding.DialogExamCompletedBinding
-import com.example.security.ExamCompletionAudioPlayer
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 
 class MainActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivityMainBinding
     private lateinit var configManager: ExamConfigManager
-    private lateinit var completionAudioPlayer: ExamCompletionAudioPlayer
     private var completionDialog: AlertDialog? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -30,7 +28,6 @@ class MainActivity : AppCompatActivity() {
         setContentView(binding.root)
 
         configManager = ExamConfigManager(this)
-        completionAudioPlayer = ExamCompletionAudioPlayer(this)
 
         setupEdgeToEdgeInsets()
         bindConfigData()
@@ -47,7 +44,6 @@ class MainActivity : AppCompatActivity() {
     override fun onDestroy() {
         completionDialog?.dismiss()
         completionDialog = null
-        completionAudioPlayer.stopAndRelease()
         super.onDestroy()
     }
 
@@ -91,7 +87,6 @@ class MainActivity : AppCompatActivity() {
         if (intent?.getBooleanExtra(EXTRA_EXAM_COMPLETED, false) != true) return
         intent.removeExtra(EXTRA_EXAM_COMPLETED)
 
-        completionAudioPlayer.playCompletionAudioAtStandardVolume()
         showExamCompletedDialog()
     }
 

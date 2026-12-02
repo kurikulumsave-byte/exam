@@ -3,8 +3,6 @@ package com.example.security
 import android.app.Activity
 import android.app.ActivityManager
 import android.content.Context
-import android.content.Intent
-import android.graphics.Rect
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.Build
@@ -30,10 +28,6 @@ object ExamSecurityHelper {
             WindowManager.LayoutParams.FLAG_SECURE
         )
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            window.setHideOverlayWindows(true)
-        }
 
         setMaxScreenBrightness(activity)
     }
@@ -98,7 +92,6 @@ object ExamSecurityHelper {
                     decorView.post {
                         if (shouldLockProvider() && !isKeyboardVisible(activity)) {
                             enableImmersiveFullscreen(activity)
-                            collapseNotificationShadeLegacy(activity)
                             onSystemBarPullAttempt()
                         }
                     }
@@ -123,46 +116,6 @@ object ExamSecurityHelper {
                 }
                 ViewCompat.onApplyWindowInsets(view, insets)
             }
-        }
-    }
-
-    fun applyGestureExclusion(activity: Activity, rootView: View) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return
-        applyGestureExclusionToView(activity.window.decorView)
-        applyGestureExclusionToView(rootView)
-    }
-
-    private fun applyGestureExclusionToView(targetView: View) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return
-        targetView.addOnLayoutChangeListener { view, left, top, right, bottom, _, _, _, _ ->
-            val width = right - left
-            val height = bottom - top
-            if (width <= 0 || height <= 0) return@addOnLayoutChangeListener
-
-            val density = view.resources.displayMetrics.density
-            val edgeWidthPx = (56 * density).toInt()
-            val zoneHeightPx = (96 * density).toInt()
-
-            // Upper handle zone (12%..36% height) + Mid handle zone (44%..68% height)
-            // Total vertical exclusion per edge = 192dp <= 200dp Android cap so neither zone is trimmed.
-            val upperTop = (height * 0.12f).toInt().coerceAtLeast(0)
-            val upperBottom = (upperTop + zoneHeightPx).coerceAtMost(height)
-            val midTop = (height * 0.44f).toInt().coerceAtLeast(upperBottom)
-            val midBottom = (midTop + zoneHeightPx).coerceAtMost(height)
-
-            val rects = listOf(
-                // Left edge: upper & middle zones (Smart Sidebar / Back gesture)
-                Rect(0, upperTop, edgeWidthPx, upperBottom),
-                Rect(0, midTop, edgeWidthPx, midBottom),
-                // Right edge: upper & middle zones (Smart Sidebar / Edge Panel)
-                Rect((width - edgeWidthPx).coerceAtLeast(0), upperTop, width, upperBottom),
-                Rect((width - edgeWidthPx).coerceAtLeast(0), midTop, width, midBottom),
-                // Top notification pull-down zone
-                Rect(0, 0, width, edgeWidthPx),
-                // Bottom home/recents swipe zone
-                Rect(0, (height - edgeWidthPx).coerceAtLeast(0), width, height)
-            )
-            ViewCompat.setSystemGestureExclusionRects(view, rects)
         }
     }
 
@@ -205,16 +158,6 @@ object ExamSecurityHelper {
         }
     }
 
-    @Suppress("DEPRECATION")
-    fun collapseNotificationShadeLegacy(context: Context) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
-            try {
-                context.sendBroadcast(Intent(Intent.ACTION_CLOSE_SYSTEM_DIALOGS))
-            } catch (_: Exception) {
-            }
-        }
-    }
-
     fun isBlockedKeyOrShortcut(event: KeyEvent): Boolean {
         if (event.isCtrlPressed || event.isAltPressed || event.isMetaPressed) {
             return true
@@ -252,50 +195,7 @@ object ExamSecurityHelper {
                 return false
             }
         }
-        return !isFreeformOrResizedWindow(activity)
-    }
-
-    private fun isFreeformOrResizedWindow(activity: Activity): Boolean {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
-            return false
-        }
-        return try {
-            val wm = activity.getSystemService(Context.WINDOW_SERVICE) as? WindowManager ?: return false
-            val maxBounds = wm.maximumWindowMetrics.bounds
-            val currentBounds = wm.currentWindowMetrics.bounds
-            if (maxBounds.width() <= 0 || maxBounds.height() <= 0) return false
-            currentBounds.width() < (maxBounds.width() * 0.85f) ||
-                currentBounds.height() < (maxBounds.height() * 0.75f)
-        } catch (_: Exception) {
-            false
-        }
-    }
-
-    fun isSmartSidebarEnabledInSystem(context: Context): Boolean {
-        val resolver = context.contentResolver
-        val secureKeys = listOf(
-            "smart_sidebar_enabled",
-            "smart_sidebar",
-            "oplus_smart_sidebar",
-            "edge_enable",
-            "edge_panel_toggle",
-            "edge_panel_switch"
-        )
-        for (key in secureKeys) {
-            try {
-                if (Settings.Secure.getInt(resolver, key, 0) == 1) return true
-            } catch (_: Exception) {
-            }
-            try {
-                if (Settings.Global.getInt(resolver, key, 0) == 1) return true
-            } catch (_: Exception) {
-            }
-            try {
-                if (Settings.System.getInt(resolver, key, 0) == 1) return true
-            } catch (_: Exception) {
-            }
-        }
-        return false
+        return true
     }
 
     @Suppress("DEPRECATION")

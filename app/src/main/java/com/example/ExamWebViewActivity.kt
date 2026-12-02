@@ -8,11 +8,11 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.Message
 import android.os.SystemClock
 import android.provider.Settings
 import android.view.KeyEvent
 import android.view.LayoutInflater
-import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
@@ -23,6 +23,7 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.FrameLayout
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AlertDialog
@@ -50,8 +51,8 @@ class ExamWebViewActivity : AppCompatActivity() {
     private var isRequestingLockTask = false
     private var wasLockTaskPinned = false
     private var pendingHonestyNotify = false
-    private var isOverlayOrFocusBlocked = false
-    private var hasEverGainedFocus = false
+    private val webViewTabs = mutableListOf<WebView>()
+    private var activeTabIndex = 0
 
     private val hideHonestyBannerRunnable = Runnable {
         if (!isFinishing && !isDestroyed) {
@@ -104,7 +105,6 @@ class ExamWebViewActivity : AppCompatActivity() {
             shouldLockProvider = { !isExitingExam && !isInternalDialogShowing },
             onSystemBarPullAttempt = { notifyKeepHonesty(showBannerNow = true) }
         )
-        ExamSecurityHelper.applyGestureExclusion(this, binding.examRoot)
 
         setupCutoutSafeTopBarInsets()
         setupBackNavigationLock()
@@ -141,7 +141,7 @@ class ExamWebViewActivity : AppCompatActivity() {
             ensureExamLockMode()
         }
 
-        if (pendingHonestyNotify && !isExitingExam && !isInternalDialogShowing && !isOverlayOrFocusBlocked) {
+        if (pendingHonestyNotify && !isExitingExam && !isInternalDialogShowing) {
             pendingHonestyNotify = false
             showHonestyNotification()
         }
@@ -153,7 +153,6 @@ class ExamWebViewActivity : AppCompatActivity() {
         if (!isExitingExam && !isInternalDialogShowing && !isOpeningSecuritySettings &&
             !isRequestingLockTask && !isChangingConfigurations && !isFinishing
         ) {
-            ExamSecurityHelper.collapseNotificationShadeLegacy(this)
             notifyKeepHonesty(showBannerNow = false)
         }
     }
@@ -161,7 +160,6 @@ class ExamWebViewActivity : AppCompatActivity() {
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) {
-            hasEverGainedFocus = true
             if (ExamSecurityHelper.isLockTaskActive(this)) {
                 wasLockTaskPinned = true
                 isRequestingLockTask = false
@@ -174,20 +172,10 @@ class ExamWebViewActivity : AppCompatActivity() {
             }
             ExamSecurityHelper.setMaxScreenBrightness(this)
             updateSecurityBlockerOverlay()
-            if (pendingHonestyNotify && !isExitingExam && !isInternalDialogShowing && !isOverlayOrFocusBlocked) {
+            if (pendingHonestyNotify && !isExitingExam && !isInternalDialogShowing) {
                 pendingHonestyNotify = false
                 showHonestyNotification()
             }
-        } else if (hasEverGainedFocus &&
-            !ExamSecurityHelper.isKeyboardVisible(this) &&
-            !isExitingExam &&
-            !isInternalDialogShowing &&
-            !isOpeningSecuritySettings &&
-            !isRequestingLockTask &&
-            !isFinishing
-        ) {
-            ExamSecurityHelper.collapseNotificationShadeLegacy(this)
-            updateSecurityBlockerOverlay()
         }
     }
 
@@ -196,7 +184,6 @@ class ExamWebViewActivity : AppCompatActivity() {
         if (!isExitingExam && !isInternalDialogShowing && !isOpeningSecuritySettings &&
             !isRequestingLockTask && !isChangingConfigurations
         ) {
-            ExamSecurityHelper.collapseNotificationShadeLegacy(this)
             notifyKeepHonesty(showBannerNow = false)
         }
     }
@@ -218,22 +205,6 @@ class ExamWebViewActivity : AppCompatActivity() {
         if (isInPictureInPictureMode && !isExitingExam) {
             notifyKeepHonesty(showBannerNow = true)
         }
-    }
-
-    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
-        val isObscured = (ev.flags and MotionEvent.FLAG_WINDOW_IS_OBSCURED) != 0
-        if (isObscured &&
-            !ExamSecurityHelper.isKeyboardVisible(this) &&
-            !isExitingExam &&
-            !isInternalDialogShowing
-        ) {
-            if (ev.actionMasked == MotionEvent.ACTION_DOWN) {
-                activateOverlayOrFocusBlocker()
-                notifyKeepHonesty(showBannerNow = false)
-            }
-            return true
-        }
-        return super.dispatchTouchEvent(ev)
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
@@ -258,8 +229,11 @@ class ExamWebViewActivity : AppCompatActivity() {
         mainHandler.removeCallbacksAndMessages(null)
         if (!isChangingConfigurations) {
             ExamSecurityHelper.stopLockTaskSafely(this)
-            ExamSecurityHelper.clearWebViewSessionData(this, binding.examWebView)
-            binding.examWebView.destroy()
+            webViewTabs.toList().forEach { tab ->
+                ExamSecurityHelper.clearWebViewSessionData(this, tab)
+                tab.destroy()
+            }
+            webViewTabs.clear()
         }
         super.onDestroy()
     }
@@ -287,41 +261,18 @@ class ExamWebViewActivity : AppCompatActivity() {
         mainHandler.postDelayed(clearLockTaskRequestFlag, LOCK_TASK_PROMPT_GRACE_MS)
     }
 
-    private fun activateOverlayOrFocusBlocker() {
-        if (isExitingExam || isInternalDialogShowing || isOpeningSecuritySettings || isRequestingLockTask) {
-            return
-        }
-        isOverlayOrFocusBlocked = true
-        updateSecurityBlockerOverlay()
-    }
-
     private fun updateSecurityBlockerOverlay() {
         val isSingleWindow = ExamSecurityHelper.isSingleWindowMode(this)
-        val sidebarEnabled = ExamSecurityHelper.isSmartSidebarEnabledInSystem(this)
 
-        when {
-            !isSingleWindow -> {
-                binding.examWebView.visibility = View.INVISIBLE
-                binding.layoutSplitScreenBlocker.visibility = View.VISIBLE
-                binding.tvBlockerTitle.setText(R.string.split_screen_blocked_title)
-                binding.tvBlockerDesc.setText(R.string.split_screen_blocked_desc)
-                binding.btnResumeFromBlocker.visibility = View.GONE
-            }
-            isOverlayOrFocusBlocked || sidebarEnabled -> {
-                binding.examWebView.visibility = View.INVISIBLE
-                binding.layoutSplitScreenBlocker.visibility = View.VISIBLE
-                binding.tvBlockerTitle.setText(R.string.overlay_blocked_title)
-                binding.tvBlockerDesc.setText(
-                    if (sidebarEnabled) R.string.check_sidebar_enabled_error
-                    else R.string.overlay_blocked_desc
-                )
-                binding.btnResumeFromBlocker.visibility =
-                    if (hasWindowFocus() && !sidebarEnabled) View.VISIBLE else View.GONE
-            }
-            else -> {
-                binding.examWebView.visibility = View.VISIBLE
-                binding.layoutSplitScreenBlocker.visibility = View.GONE
-            }
+        if (!isSingleWindow) {
+            binding.examWebViewContainer.visibility = View.INVISIBLE
+            binding.layoutSplitScreenBlocker.visibility = View.VISIBLE
+            binding.tvBlockerTitle.setText(R.string.split_screen_blocked_title)
+            binding.tvBlockerDesc.setText(R.string.split_screen_blocked_desc)
+            binding.btnResumeFromBlocker.visibility = View.GONE
+        } else {
+            binding.examWebViewContainer.visibility = View.VISIBLE
+            binding.layoutSplitScreenBlocker.visibility = View.GONE
         }
     }
 
@@ -374,9 +325,19 @@ class ExamWebViewActivity : AppCompatActivity() {
         mainHandler.postDelayed(hideHonestyBannerRunnable, HONESTY_BANNER_DURATION_MS)
     }
 
-    @SuppressLint("SetJavaScriptEnabled")
+    private fun activeWebView(): WebView {
+        return webViewTabs.getOrElse(activeTabIndex) { binding.examWebView }
+    }
+
     private fun setupWebView() {
-        val webView = binding.examWebView
+        webViewTabs.clear()
+        webViewTabs.add(binding.examWebView)
+        activeTabIndex = 0
+        configureWebView(binding.examWebView)
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun configureWebView(webView: WebView) {
         webView.clearCache(true)
         webView.clearHistory()
 
@@ -389,7 +350,6 @@ class ExamWebViewActivity : AppCompatActivity() {
         webView.settings.apply {
             javaScriptEnabled = true
             domStorageEnabled = true
-            databaseEnabled = true
             cacheMode = WebSettings.LOAD_NO_CACHE
             useWideViewPort = true
             loadWithOverviewMode = true
@@ -397,8 +357,8 @@ class ExamWebViewActivity : AppCompatActivity() {
             displayZoomControls = false
             allowFileAccess = false
             allowContentAccess = false
-            javaScriptCanOpenWindowsAutomatically = false
-            setSupportMultipleWindows(false)
+            javaScriptCanOpenWindowsAutomatically = true
+            setSupportMultipleWindows(true)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 safeBrowsingEnabled = true
             }
@@ -406,11 +366,32 @@ class ExamWebViewActivity : AppCompatActivity() {
 
         webView.webChromeClient = object : WebChromeClient() {
             override fun onProgressChanged(view: WebView?, newProgress: Int) {
+                if (view != activeWebView()) return
                 if (newProgress in 1..99) {
                     binding.webProgressBar.visibility = View.VISIBLE
                     binding.webProgressBar.progress = newProgress
                 } else {
                     binding.webProgressBar.visibility = View.GONE
+                }
+            }
+
+            override fun onCreateWindow(
+                view: WebView?,
+                isDialog: Boolean,
+                isUserGesture: Boolean,
+                resultMsg: Message?
+            ): Boolean {
+                val transport = resultMsg?.obj as? WebView.WebViewTransport ?: return false
+                val newTab = createTabWebView()
+                addAndActivateTab(newTab)
+                transport.webView = newTab
+                resultMsg.sendToTarget()
+                return true
+            }
+
+            override fun onCloseWindow(window: WebView?) {
+                if (window != null) {
+                    closeTab(window)
                 }
             }
         }
@@ -429,14 +410,16 @@ class ExamWebViewActivity : AppCompatActivity() {
             }
 
             @Deprecated("Deprecated in Java")
+            @Suppress("DEPRECATION")
             override fun onReceivedError(
                 view: WebView?,
                 errorCode: Int,
                 description: String?,
                 failingUrl: String?
             ) {
-                super.onReceivedError(view, errorCode, description, failingUrl)
-                binding.layoutWebError.visibility = View.VISIBLE
+                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M && view == activeWebView()) {
+                    binding.layoutWebError.visibility = View.VISIBLE
+                }
             }
 
             override fun onReceivedError(
@@ -444,17 +427,67 @@ class ExamWebViewActivity : AppCompatActivity() {
                 request: WebResourceRequest?,
                 error: WebResourceError?
             ) {
-                super.onReceivedError(view, request, error)
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && request?.isForMainFrame == true) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M &&
+                    request?.isForMainFrame == true &&
+                    view == activeWebView()
+                ) {
                     binding.layoutWebError.visibility = View.VISIBLE
                 }
             }
 
             override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
-                binding.webProgressBar.visibility = View.GONE
+                if (view == activeWebView()) {
+                    binding.webProgressBar.visibility = View.GONE
+                }
             }
         }
+    }
+
+    private fun createTabWebView(): WebView {
+        return WebView(this).apply {
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            )
+            configureWebView(this)
+        }
+    }
+
+    private fun addAndActivateTab(tab: WebView) {
+        binding.examWebViewContainer.addView(tab)
+        webViewTabs.add(tab)
+        switchToTab(webViewTabs.lastIndex)
+    }
+
+    private fun switchToTab(index: Int) {
+        if (index !in webViewTabs.indices) return
+        activeTabIndex = index
+        webViewTabs.forEachIndexed { idx, tab ->
+            tab.visibility = if (idx == index) View.VISIBLE else View.GONE
+        }
+        binding.layoutWebError.visibility = View.GONE
+        binding.webProgressBar.visibility = View.GONE
+    }
+
+    private fun closeTab(tab: WebView) {
+        val removeIndex = webViewTabs.indexOf(tab)
+        if (removeIndex < 0 || webViewTabs.size <= 1) return
+
+        webViewTabs.removeAt(removeIndex)
+        binding.examWebViewContainer.removeView(tab)
+        tab.stopLoading()
+        tab.clearHistory()
+        tab.loadUrl("about:blank")
+        tab.destroy()
+
+        val nextIndex = when {
+            activeTabIndex == removeIndex -> (removeIndex - 1).coerceAtLeast(0)
+            activeTabIndex > removeIndex -> activeTabIndex - 1
+            else -> activeTabIndex
+        }.coerceIn(0, webViewTabs.lastIndex)
+
+        switchToTab(nextIndex)
     }
 
     private fun handleUrlNavigation(url: String?): Boolean {
@@ -470,31 +503,24 @@ class ExamWebViewActivity : AppCompatActivity() {
 
         binding.btnRetryWeb.setOnClickListener {
             binding.layoutWebError.visibility = View.GONE
-            loadExamPage()
+            val current = activeWebView()
+            if (current.url.isNullOrBlank()) {
+                current.loadUrl(configManager.getConfig().examUrl)
+            } else {
+                current.reload()
+            }
         }
 
         binding.btnResumeFromBlocker.setOnClickListener {
             ExamSecurityHelper.enableImmersiveFullscreen(this)
-            if (hasWindowFocus() &&
-                ExamSecurityHelper.isSingleWindowMode(this) &&
-                !ExamSecurityHelper.isSmartSidebarEnabledInSystem(this)
-            ) {
-                isOverlayOrFocusBlocked = false
-                updateSecurityBlockerOverlay()
-                if (pendingHonestyNotify && !isExitingExam && !isInternalDialogShowing) {
-                    pendingHonestyNotify = false
-                    showHonestyNotification()
-                }
-            } else {
-                updateSecurityBlockerOverlay()
-            }
+            updateSecurityBlockerOverlay()
         }
     }
 
     private fun loadExamPage() {
         binding.layoutWebError.visibility = View.GONE
         val examUrl = configManager.getConfig().examUrl
-        binding.examWebView.loadUrl(examUrl)
+        activeWebView().loadUrl(examUrl)
     }
 
     private fun showEnableAppPinningDialog() {
@@ -592,7 +618,9 @@ class ExamWebViewActivity : AppCompatActivity() {
     private fun finishExamAndClearCache() {
         mainHandler.removeCallbacksAndMessages(null)
         ExamSecurityHelper.stopLockTaskSafely(this)
-        ExamSecurityHelper.clearWebViewSessionData(this, binding.examWebView)
+        webViewTabs.toList().forEach { tab ->
+            ExamSecurityHelper.clearWebViewSessionData(this, tab)
+        }
 
         val completedIntent = Intent(this, MainActivity::class.java).apply {
             putExtra(MainActivity.EXTRA_EXAM_COMPLETED, true)
